@@ -21,7 +21,7 @@ function pointerTargets(claudeMd: string): string[] {
 }
 
 const targets = pointerTargets(read("CLAUDE.md"));
-const mandatory = ["CLAUDE.md", "docs/MAP.md", ".claude/commands/queue.md", ...targets];
+const mandatory = ["CLAUDE.md", ".claude/commands/queue.md", ...targets];
 
 test("the pointer list is read from the section itself, one target per bullet", () => {
   const fixture = [
@@ -46,6 +46,7 @@ const EXPECTED_TARGETS = [
   "docs/agents/RULES.md",
   CHECKS,
   "docs/agents/issue-tracker.md",
+  "docs/MAP.md",
   "server/CLAUDE.md",
   "tests/CLAUDE.md",
 ];
