@@ -22,6 +22,21 @@ export interface PlayOptions {
 }
 
 export const BUSES: readonly Bus[] = ["sfx", "sting", "music"];
+/**
+ * Every bus sums through this -3 dB master, so a sting over an effect over the
+ * music has 3 dB more room before the destination clips. It is staging, not a
+ * limiter — the native library has no dynamics node (ADR-0009), and a web-only
+ * compressor would make the two engines sound unlike each other (ADR-0029).
+ */
+export const MASTER_GAIN = 0.708;
+/**
+ * The loops as mastered are 4.5 LU apart (menu -18 LUFS, hand -22.5, peaks
+ * -1.3 and -5.0 dBTP), so each deck fades to its own trim and both land at
+ * about -21.1 LUFS before the slider and the master, peaks at -7.4 and
+ * -6.6 dBTP with the slider full. The trim rides the deck, not the bus, so a
+ * crossfade never re-levels the loop on its way out.
+ */
+export const TRACK_GAIN = { menu: 0.7, hand: 1.175 } as const;
 export const LATE_MS = 10;
 export const MUSIC_CROSSFADE_MS = 600;
 export const TRIM_TAU_S = 0.05;
@@ -136,10 +151,10 @@ export function fadeToSilence(param: Param, t: number, fadeS: number): void {
  * Opens a gain that has yet to sound, at `t`. Nothing is cancelled: natively `value` is itself an event,
  * and a cancel at its own time would leave the fade to start from the gain's default of 1.
  */
-export function fadeIn(param: Param, t: number, fadeS: number): void {
+export function fadeIn(param: Param, t: number, fadeS: number, to = 1): void {
   param.value = 0;
   param.setValueAtTime(0, t);
-  param.setTargetAtTime(1, t, fadeS / FADE_TAUS);
+  param.setTargetAtTime(to, t, fadeS / FADE_TAUS);
 }
 
 interface Voice {

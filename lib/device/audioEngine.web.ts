@@ -1,7 +1,7 @@
 import { SOUNDS, SOUND_FILES, type SoundFile, type SoundId } from "./soundAssets";
 import { TRACKS, type TrackId } from "./musicTracks";
 import {
-  BUSES, SentVoices, LATE_MS, MUSIC_CROSSFADE_MS, TRIM_TAU_S, cueStart, effectOf, fadeOut, fadeIn, fadeToSilence, msFromHit, rampTo, takeOf, voiced,
+  BUSES, MASTER_GAIN, SentVoices, LATE_MS, MUSIC_CROSSFADE_MS, TRACK_GAIN, TRIM_TAU_S, cueStart, effectOf, fadeOut, fadeIn, fadeToSilence, msFromHit, rampTo, takeOf, voiced,
   type AudioState, type Bus, type Effect, type EngineStats, type PlayOptions,
 } from "./audioShared";
 
@@ -79,9 +79,12 @@ function build(): AudioContext | null {
     const gain = c.createGain();
     trim.gain.value = trims[bus];
     gain.connect(trim);
-    trim.connect(c.destination);
     nodes[bus] = { trim, gain };
   }
+  const master = c.createGain();
+  master.gain.value = MASTER_GAIN;
+  master.connect(c.destination);
+  for (const bus of BUSES) nodes[bus].trim.connect(master);
   ctx = c;
   return c;
 }
@@ -190,7 +193,7 @@ function swap(c: AudioContext, to: { track: TrackId; buffer: AudioBuffer } | nul
 function startDeck(c: AudioContext, track: TrackId, buffer: AudioBuffer, startsAt: number, fade: number): Deck {
   const gain = c.createGain();
   gain.connect(nodes.music.gain);
-  fadeIn(gain.gain, startsAt, fade);
+  fadeIn(gain.gain, startsAt, fade, TRACK_GAIN[track]);
   const sources: AudioBufferSourceNode[] = [];
   let next = startsAt;
   // Successive one-shots at computed times, not `loop = true` (#96): a timer only queues, never times.

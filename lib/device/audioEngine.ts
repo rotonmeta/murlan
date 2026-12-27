@@ -6,7 +6,7 @@ import { localFiles } from "./assetFiles";
 import { SOUNDS, SOUND_FILES, type SoundFile, type SoundId } from "./soundAssets";
 import { TRACKS, type TrackId } from "./musicTracks";
 import {
-  BUSES, SentVoices, LATE_MS, MUSIC_CROSSFADE_MS, TRIM_TAU_S, cueStart, effectOf, fadeOut, fadeIn, msFromHit, rampTo, takeOf, voiced,
+  BUSES, MASTER_GAIN, SentVoices, LATE_MS, MUSIC_CROSSFADE_MS, TRACK_GAIN, TRIM_TAU_S, cueStart, effectOf, fadeOut, fadeIn, msFromHit, rampTo, takeOf, voiced,
   type AudioState, type Bus, type Effect, type EngineStats, type PlayOptions,
 } from "./audioShared";
 
@@ -66,9 +66,12 @@ function build(): Graph {
     const gain = ctx.createGain();
     trim.gain.value = trims[bus];
     gain.connect(trim);
-    trim.connect(ctx.destination);
     buses[bus] = { trim, gain };
   }
+  const master = ctx.createGain();
+  master.gain.value = MASTER_GAIN;
+  master.connect(ctx.destination);
+  for (const bus of BUSES) buses[bus].trim.connect(master);
   return { ctx, buses };
 }
 
@@ -315,7 +318,7 @@ export function music(track: TrackId | null, o: { crossfadeMs?: number } = {}): 
   deck = null;
   if (track === null) return release();
   const gain = g.ctx.createGain();
-  fadeIn(gain.gain, now, fade);
+  fadeIn(gain.gain, now, fade, TRACK_GAIN[track]);
   gain.connect(g.buses.music.gain);
   const source = g.ctx.createBufferSource();
   source.buffer = tracks.get(track)!;
