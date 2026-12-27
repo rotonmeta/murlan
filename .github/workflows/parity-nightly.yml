@@ -1,5 +1,6 @@
 # The nightly pixel specs, off the pull request path: they report into the tracker and gate nothing
 # (docs/agents/suites.md). Dispatched with `record`, it draws the approved look's pictures instead.
+# Enable in fork.
 name: Nightly pixel specs
 
 on:
