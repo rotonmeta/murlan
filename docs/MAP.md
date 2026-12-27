@@ -1,7 +1,7 @@
 # Map
 
-Loaded with `CLAUDE.md` in every session. Where things are and what decides them; open the doc a row
-names when the change reaches it, by section, and never in full for one question.
+Where things are and what decides them; open the doc a row names when the change reaches it, by
+section, and never in full for one question.
 
 ```
 app/ screens → components/GameTable.tsx (one table, props only)

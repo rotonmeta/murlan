@@ -38,7 +38,7 @@ row is the condition that should send you to that file, not just its subject.
 
 | Document | Read it when… |
 |---|---|
-| [`MAP.md`](MAP.md) | You need where something lives; it is already loaded with `CLAUDE.md`. |
+| [`MAP.md`](MAP.md) | You need where something lives, or what decides it. |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | You need the layers, data flow, client state or the table's structure before changing how they fit together. |
 | [`ARCHITECTURE-ONLINE.md`](ARCHITECTURE-ONLINE.md) | You're changing sockets, table ownership, disconnects or what is stored. |
 | [`WEB-PERF.md`](WEB-PERF.md) | You're chasing a frame-rate or jank complaint on the web build, where no first-party profiler exists. |

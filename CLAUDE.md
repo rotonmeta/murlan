@@ -3,13 +3,12 @@
 Traditional Albanian card game (Big Two family): an Expo app, served as web by an Express +
 Socket.io server. A *round* is one deal; a *match* is the rounds played to a target.
 
-This file holds only what reading the code cannot tell you. The map below it says where everything
-else is.
-
-@docs/MAP.md
+This file holds only what reading the code cannot tell you. The pointers below say where
+everything else is.
 
 ## Where the rest lives
 
+- **When you need where something lives** — `docs/MAP.md`: the map.
 - **When a rule number is cited and you cannot see the rule** — `docs/agents/RULES.md`: every
   rule an agent follows, numbered, the only normative list; cite by number, never restate it.
 - **Before claiming, labelling or writing a ticket** — `docs/agents/issue-tracker.md`: the queue
