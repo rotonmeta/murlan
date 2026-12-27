@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useState, use
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as feedback from "@/lib/device/feedback";
 import { SETTINGS_KEY as STORAGE_KEY } from "@/lib/storageKeys";
-import { isMotionPreference, setMotionPreference, type MotionPreference } from "@/lib/accessibility";
+import { isMotionPreference, setMotionPreference, setReduceFlashes, type MotionPreference } from "@/lib/accessibility";
 import { readStoredSettings } from "@/lib/storedSettings";
 import { setScreenShakeEnabled } from "@/lib/screenShake";
 import { DEFAULT_MUSIC_VOLUME, migrateAudio, withVolume, type AudioLevel } from "@/lib/audioLevel";
@@ -27,6 +27,8 @@ interface Settings {
   musicVolumeRestore: number;
   hapticsEnabled: boolean;
   screenShake: boolean;
+  /** Bright flashes held back, apart from how much the table moves. */
+  reduceFlashes: boolean;
   motion: MotionPreference;
   cardBack: CardBackId;
   /** Null follows the mode. */
@@ -50,6 +52,7 @@ interface SettingsContextValue extends Settings {
   setMusicVolume: (v: number) => void;
   setHapticsEnabled: (v: boolean) => void;
   setScreenShake: (v: boolean) => void;
+  setReduceFlashes: (v: boolean) => void;
   setMotion: (v: MotionPreference) => void;
   setCardBack: (v: CardBackId) => void;
   setCloth: (v: TableFeltId | null) => void;
@@ -64,6 +67,7 @@ const defaults: Settings = {
   musicVolumeRestore: DEFAULT_MUSIC_VOLUME,
   hapticsEnabled: true,
   screenShake: true,
+  reduceFlashes: false,
   motion: "system",
   cardBack: DEFAULT_CARD_BACK,
   cloth: null,
@@ -113,6 +117,7 @@ function parseStored(v: Record<string, unknown>): Partial<Settings> {
   const out: Partial<Settings> = migrateAudio(v, DEFAULT_SOUND_VOLUME, DEFAULT_MUSIC_VOLUME);
   if (typeof v.hapticsEnabled === "boolean") out.hapticsEnabled = v.hapticsEnabled;
   if (typeof v.screenShake === "boolean") out.screenShake = v.screenShake;
+  if (typeof v.reduceFlashes === "boolean") out.reduceFlashes = v.reduceFlashes;
   if (isMotionPreference(v.motion)) out.motion = v.motion;
   if (isCardBackId(v.cardBack)) out.cardBack = v.cardBack;
   out.cloth = storedCloth(v);
@@ -158,7 +163,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     if (!readFinished) return;
     feedback.setHapticsEnabled(settings.hapticsEnabled);
     setMotionPreference(settings.motion);
-  }, [settings.hapticsEnabled, settings.motion, readFinished]);
+    setReduceFlashes(settings.reduceFlashes);
+  }, [settings.hapticsEnabled, settings.motion, settings.reduceFlashes, readFinished]);
 
   useEffect(() => {
     setScreenShakeEnabled(settings.screenShake);
@@ -185,6 +191,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const setScreenShake = useCallback((v: boolean) =>
     setSettings((s) => ({ ...s, screenShake: v })), []);
+  const setReduceFlashesChoice = useCallback((v: boolean) =>
+    setSettings((s) => ({ ...s, reduceFlashes: v })), []);
   const setMotion = useCallback((v: MotionPreference) =>
     setSettings((s) => ({ ...s, motion: v })), []);
   const setCardBack = useCallback((v: CardBackId) =>
@@ -211,6 +219,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       setMusicVolume,
       setHapticsEnabled,
       setScreenShake,
+      setReduceFlashes: setReduceFlashesChoice,
       setMotion,
       setCardBack,
       setCloth,
@@ -225,6 +234,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       setMusicVolume,
       setHapticsEnabled,
       setScreenShake,
+      setReduceFlashesChoice,
       setMotion,
       setCardBack,
       setCloth,
