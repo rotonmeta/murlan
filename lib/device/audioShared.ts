@@ -8,7 +8,10 @@ export interface EngineStats {
   plays: number;
   dropped: number;
   rebuilds: number;
+  /** Decoded music loops held; the engines keep at most the playing one and a fading one. */
   resident: number;
+  /** Decoded effect bytes held, against `EFFECT_CACHE_CAP_BYTES`. */
+  effectBytes: number;
 }
 export interface PlayOptions {
   /** `performance.now()` ms at which the hit is heard, dropped if already past; absent, the whole sound starts now. */
@@ -40,7 +43,15 @@ const PEAK_STRIDE = 4;
 interface Pcm {
   duration: number;
   sampleRate: number;
+  length?: number;
+  numberOfChannels?: number;
   getChannelData(channel: number): Float32Array;
+}
+
+/** Float32 PCM a decoded buffer holds: frames × channels × 4 bytes. */
+export function decodedBytes(buffer: Pcm): number {
+  const frames = buffer.length ?? Math.round(buffer.duration * buffer.sampleRate);
+  return frames * (buffer.numberOfChannels ?? 1) * 4;
 }
 
 /** A decoded effect, with where its sound begins and where its hit falls, in seconds into the buffer. */
@@ -89,10 +100,95 @@ export function msFromHit(e: Effect<Pcm> | undefined, spec: SoundSpec): number {
   return e ? ((e.buffer.duration - e.hit) * 1000) / (spec.rate ?? 1) : 0;
 }
 
+/**
+ * The decoded-effects ceiling. The 32 files measure 26.83 frame-seconds of mono
+ * audio (`tests/tooling/decodedAudioBudget.test.ts`, encoder padding included,
+ * since how much of it a decoder trims differs by platform): 5.15 MiB decoded at
+ * 48 kHz, 10.30 MiB if a decoder upmixes to stereo. The cap sits above both, so
+ * today's inventory never evicts and no play waits on a re-decode; growth past it evicts
+ * idle effects instead of silently taking the memory. Music is not in here: a loop
+ * is 14.65–21.97 MiB decoded and the engines already hold only the playing one
+ * (plus a fading one through a crossfade).
+ */
+export const EFFECT_CACHE_CAP_BYTES = 12 * 1024 * 1024;
+
+/** Never evicted: the takes that repeat through a round, and the two scheduled cues a round is timed by. */
+export const PINNED_EFFECTS: readonly SoundFile[] = [
+  ...Object.values(TAKES).flatMap((takes) => takes ?? []),
+  "deal",
+  "turn",
+];
+
+/**
+ * Decoded effects held to a byte cap, least-recently-played evicted first. Pinned
+ * files and the file just inserted are never evicted, so a single effect larger
+ * than the cap is held rather than dropped. Eviction only forgets the buffer: the
+ * engines re-decode on the next play of an evicted file, which that one play misses.
+ */
+export class EffectCache<B extends Pcm> {
+  private readonly held = new Map<SoundFile, { effect: Effect<B>; bytes: number }>();
+  private readonly capBytes: number;
+  private readonly pinned: ReadonlySet<SoundFile>;
+  private readonly onEvict?: (file: SoundFile) => void;
+  private total = 0;
+
+  constructor(
+    capBytes: number = EFFECT_CACHE_CAP_BYTES,
+    pinned: ReadonlySet<SoundFile> = new Set(PINNED_EFFECTS),
+    onEvict?: (file: SoundFile) => void,
+  ) {
+    this.capBytes = capBytes;
+    this.pinned = pinned;
+    this.onEvict = onEvict;
+  }
+
+  get bytes(): number {
+    return this.total;
+  }
+
+  get size(): number {
+    return this.held.size;
+  }
+
+  has(file: SoundFile): boolean {
+    return this.held.has(file);
+  }
+
+  /** Reading is playing: it makes `file` the most recently used. */
+  get(file: SoundFile): Effect<B> | undefined {
+    const entry = this.held.get(file);
+    if (!entry) return undefined;
+    this.held.delete(file);
+    this.held.set(file, entry);
+    return entry.effect;
+  }
+
+  set(file: SoundFile, effect: Effect<B>): void {
+    const before = this.held.get(file);
+    if (before) {
+      this.total -= before.bytes;
+      this.held.delete(file);
+    }
+    const bytes = decodedBytes(effect.buffer);
+    this.held.set(file, { effect, bytes });
+    this.total += bytes;
+    for (const [candidate, entry] of this.held) {
+      if (this.total <= this.capBytes) break;
+      if (candidate === file || this.pinned.has(candidate)) continue;
+      this.held.delete(candidate);
+      this.total -= entry.bytes;
+      this.onEvict?.(candidate);
+    }
+  }
+}
+
 const lastTake = new Map<SoundFile, SoundFile>();
 
 /** What plays for `file`: the next of its takes that are decoded. In turn, not drawn: a seeded deal is drawn from the same `Math.random`. */
-export function takeOf<B extends Pcm>(effects: ReadonlyMap<SoundFile, Effect<B>>, file: SoundFile): Effect<B> | undefined {
+export function takeOf<B extends Pcm>(
+  effects: { has(file: SoundFile): boolean; get(file: SoundFile): Effect<B> | undefined },
+  file: SoundFile,
+): Effect<B> | undefined {
   const takes = (TAKES[file] ?? [file]).filter((t) => effects.has(t));
   if (takes.length === 0) return undefined;
   const take = takes[(takes.indexOf(lastTake.get(file) ?? file) + 1) % takes.length];

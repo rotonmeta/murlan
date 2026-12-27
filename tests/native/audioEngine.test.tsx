@@ -45,6 +45,9 @@ describe('the audio engine', () => {
     expect(lastContext().sampleRate).toBe(48000);
     expect(new Set(mine.map((b) => b.sampleRate))).toEqual(new Set([48000]));
     expect(engine.engineStats().resident).toBe(0);
+    // Every effect decoded and held under the cache cap: the mock's buffers are
+    // one mono second each, so the held bytes are the count of them in float32.
+    expect(engine.engineStats().effectBytes).toBe(effectCount * 48000 * 4);
   }));
 
   it('drops a play before start; after it, one source starts now, through its own gain, with no onEnded', isolated(async (engine) => {

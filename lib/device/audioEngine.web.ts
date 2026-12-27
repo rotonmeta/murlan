@@ -1,8 +1,8 @@
 import { SOUNDS, SOUND_FILES, type SoundFile, type SoundId } from "./soundAssets";
 import { TRACKS, type TrackId } from "./musicTracks";
 import {
-  BUSES, SentVoices, LATE_MS, MUSIC_CROSSFADE_MS, TRIM_TAU_S, cueStart, effectOf, fadeOut, fadeIn, fadeToSilence, msFromHit, rampTo, takeOf, voiced,
-  type AudioState, type Bus, type Effect, type EngineStats, type PlayOptions,
+  BUSES, EffectCache, SentVoices, LATE_MS, MUSIC_CROSSFADE_MS, TRIM_TAU_S, cueStart, effectOf, fadeOut, fadeIn, fadeToSilence, msFromHit, rampTo, takeOf, voiced,
+  type AudioState, type Bus, type EngineStats, type PlayOptions,
 } from "./audioShared";
 
 const LOOKAHEAD_S = 2;
@@ -29,7 +29,12 @@ const trims: Record<Bus, number> = { sfx: 1, sting: 1, music: 1 };
 const nodes = {} as Record<Bus, { trim: GainNode; gain: GainNode }>;
 const fetched = new Map<number, Promise<ArrayBuffer | null>>();
 const decoded = new Map<number, Promise<AudioBuffer | null>>();
-const effects = new Map<SoundFile, Effect<AudioBuffer>>();
+// An evicted effect lets go of its fetched bytes and decoded promise too, or the
+// cap bounds the map and not the memory; the next play fetches and decodes again.
+const effects = new EffectCache<AudioBuffer>(undefined, undefined, (file) => {
+  fetched.delete(SOUND_FILES[file]());
+  decoded.delete(SOUND_FILES[file]());
+});
 const sent = new SentVoices<{ source: AudioBufferSourceNode; gain: GainNode }>();
 const stats = { plays: 0, dropped: 0, rebuilds: 0 };
 
@@ -127,6 +132,8 @@ export function play(id: SoundId, o: PlayOptions = {}): void {
   const effect = takeOf(effects, spec.file);
   if (!c || !effect || document.hidden || c.state !== "running" || isLate(o.at)) {
     stats.dropped++;
+    // An evicted effect decodes again for its next play; this one is the miss.
+    if (c && !effect) loadEffects(c);
     return;
   }
   const now = c.currentTime;
@@ -231,5 +238,10 @@ export function audioState(): AudioState {
 }
 
 export function engineStats(): EngineStats {
-  return { audioMs: ctx ? ctx.currentTime * 1000 : 0, ...stats, resident: TRACK_IDS.filter((t) => decoded.has(TRACKS[t]())).length };
+  return {
+    audioMs: ctx ? ctx.currentTime * 1000 : 0,
+    ...stats,
+    resident: TRACK_IDS.filter((t) => decoded.has(TRACKS[t]())).length,
+    effectBytes: effects.bytes,
+  };
 }
