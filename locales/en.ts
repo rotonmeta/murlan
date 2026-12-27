@@ -566,6 +566,7 @@ export const en = {
   "offlineGame.saveDiscardedTitle": "Saved match not restored",
   "offlineGame.saveDiscardedBody": "After an update, your unfinished offline match can't be picked up.",
   "offlineGame.resumeUnavailableBody": "Your unfinished offline match is no longer available.",
+  "offlineGame.saveNewerBody": "Your saved match was made by a newer version of Murlan. Update the app to pick it up — it is kept safe meanwhile.",
 
   // -------------------------------------------------------------- onlineGame.*
   "onlineGame.reconnecting": "Reconnecting…",

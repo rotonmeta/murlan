@@ -559,6 +559,7 @@ export const it: Record<keyof typeof en, string> = {
   "offlineGame.saveDiscardedTitle": "Partita salvata non ripristinata",
   "offlineGame.saveDiscardedBody": "Dopo un aggiornamento la partita offline in corso non si può riprendere.",
   "offlineGame.resumeUnavailableBody": "La tua partita offline in sospeso non è più disponibile.",
+  "offlineGame.saveNewerBody": "La partita salvata è stata creata da una versione più recente di Murlan. Aggiorna l’app per riprenderla: nel frattempo è al sicuro.",
 
   // -------------------------------------------------------------- onlineGame.*
   "onlineGame.reconnecting": "Riconnessione…",

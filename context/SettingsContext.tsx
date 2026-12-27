@@ -1,9 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useState, useMemo, useSyncExternalStore } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState, useMemo, useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as feedback from "@/lib/device/feedback";
-import { SETTINGS_KEY as STORAGE_KEY } from "@/lib/storageKeys";
+import { SETTINGS_BACKUP_KEY, SETTINGS_KEY as STORAGE_KEY } from "@/lib/storageKeys";
 import { isMotionPreference, setMotionPreference, type MotionPreference } from "@/lib/accessibility";
-import { readStoredSettings } from "@/lib/storedSettings";
+import { decodeStoredSettings, encodeStoredSettings } from "@/lib/settingsEnvelope";
+import { flushOnBackground, settingsSlot } from "@/lib/saveSlots";
 import { setScreenShakeEnabled } from "@/lib/screenShake";
 import { DEFAULT_MUSIC_VOLUME, migrateAudio, withVolume, type AudioLevel } from "@/lib/audioLevel";
 import { isOfflineClock, type OfflineClock } from "@/lib/game/turnSchedule";
@@ -123,15 +124,66 @@ function parseStored(v: Record<string, unknown>): Partial<Settings> {
   return out;
 }
 
+/**
+ * Every key this build owns in the stored record. A
+ * stored key outside this set belongs to a newer build and is carried
+ * through writes untouched; a legacy key inside it is dropped once read, so
+ * a migrated value cannot be re-migrated over the player's newer choice.
+ * The `Record` type is what keeps the list complete as fields are added.
+ */
+const OWNED_KEYS: Record<keyof Settings, true> = {
+  soundVolume: true,
+  soundVolumeRestore: true,
+  musicVolume: true,
+  musicVolumeRestore: true,
+  hapticsEnabled: true,
+  screenShake: true,
+  motion: true,
+  cardBack: true,
+  cloth: true,
+  playOnLeft: true,
+  focusMode: true,
+  offlineClock: true,
+  fourColourSuits: true,
+};
+const LEGACY_KEYS = new Set(["tableFelt", "soundsEnabled", "musicEnabled"]);
+
+function unknownFields(stored: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(stored).filter(([key]) => !(key in OWNED_KEYS) && !LEGACY_KEYS.has(key))
+  );
+}
+
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings>(defaults);
   const [readFinished, setReadFinished] = useState(false);
+  // Fields a newer build stored, preserved verbatim across this build's writes.
+  const unknownRef = useRef<Record<string, unknown>>({});
 
   useEffect(() => {
-    readStoredSettings()
-      .then((stored) => {
-        if (stored) setSettings({ ...defaults, ...parseStored(stored) });
-      })
+    Promise.all([AsyncStorage.getItem(STORAGE_KEY), AsyncStorage.getItem(SETTINGS_BACKUP_KEY)])
+      .then(([primary, backup]) => {
+        settingsSlot.prime(primary, backup);
+        const stored = decodeStoredSettings(primary);
+        // A newer envelope is refused and kept: defaults in memory, and the
+        // slot blocks every write, so nothing here overwrites it. A corrupt
+        // or missing primary falls back to the backup, the previous whole
+        // document; corrupt in both is simply defaults, never a crash.
+        const usable =
+          stored.kind === "ok"
+            ? stored
+            : stored.kind === "newer"
+              ? null
+              : decodeStoredSettings(backup);
+        if (usable?.kind === "ok") {
+          unknownRef.current = unknownFields(usable.settings);
+          setSettings({ ...defaults, ...parseStored(usable.settings) });
+        }
+      },
+      // A failed read primes empty: settings still persist for the session,
+      // the floor the write gate below has always kept.
+      () => settingsSlot.prime(null, null)
+    )
       // Not in `then`: a throw there must release the write below too, or one
       // bad value stops settings persisting for the session.
       .finally(() => setReadFinished(true))
@@ -140,8 +192,10 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!readFinished) return;
-    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(settings)).catch(() => {});
+    settingsSlot.write(encodeStoredSettings({ ...unknownRef.current, ...settings }));
   }, [settings, readFinished]);
+
+  useEffect(() => flushOnBackground(settingsSlot), []);
 
   useEffect(() => {
     feedback.setSoundVolume(settings.soundVolume);

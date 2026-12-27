@@ -566,6 +566,7 @@ export const sq: Record<keyof typeof en, string> = {
   "offlineGame.saveDiscardedTitle": "Ndeshja e ruajtur nuk u rikthye",
   "offlineGame.saveDiscardedBody": "Pas një përditësimi, ndeshja offline e papërfunduar nuk mund të vazhdohet.",
   "offlineGame.resumeUnavailableBody": "Ndeshja jote offline e papërfunduar nuk është më e disponueshme.",
+  "offlineGame.saveNewerBody": "Ndeshja e ruajtur është krijuar nga një version më i ri i Murlanit. Përditëso aplikacionin për ta vazhduar — ndërkohë ruhet e sigurt.",
 
   // -------------------------------------------------------------- onlineGame.*
   "onlineGame.reconnecting": "Po rilidhet…",
